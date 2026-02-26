@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Big Bang using Statistics (Video-like Visualization)</title>
+
+  <style>
+    /* ✅ FULL SCREEN BASE */
+    html, body{
+      margin:0;
+      height:100%;
+    }
+
+    body{
+      font-family: Arial, sans-serif;
+      color:white;
+      background:#050712;
+      overflow:hidden; /* ✅ no page scrolling */
+    }
+
+    /* ✅ FULL SCREEN CONTAINER */
+    .container{
+      width:100%;
+      height:100%;
+      margin:0;
+      padding:16px;
+      display:flex;
+      flex-direction:column;
+      box-sizing:border-box;
+    }
+
+    h1{ margin:0 0 8px; }
+    p{ margin:6px 0; color:rgba(255,255,255,0.75); }
+
+    .controls{
+      display:flex;
+      gap:10px;
+      flex-wrap:wrap;
+      align-items:center;
+      margin:14px 0 16px;
+      flex: 0 0 auto;
+    }
+
+    button{
+      padding:10px 14px;
+      border-radius:10px;
+      border:1px solid rgba(255,255,255,0.2);
+      background:rgba(255,255,255,0.08);
+      color:white;
+      cursor:pointer;
+      font-weight:bold;
+    }
+    button:hover{ background:rgba(255,255,255,0.12); }
+
+    input[type="range"]{
+      width:260px;
+      accent-color:#7dd3ff;
+    }
+
+    /* ✅ GRID TAKES THE REST OF SCREEN */
+    .grid{
+      flex: 1 1 auto;
+      min-height:0; /* ✅ important for scroll behavior */
+      display:grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap:16px;
+    }
+
+    @media(max-width:950px){
+      .grid{ grid-template-columns:1fr; }
+      body{ overflow:auto; } /* on mobile allow scroll */
+    }
+
+    .card{
+      border:1px solid rgba(255,255,255,0.15);
+      border-radius:16px;
+      overflow:hidden;
+      background:rgba(255,255,255,0.05);
+      min-height:0; /* ✅ allow children to size properly */
+    }
+
+    .stageInfo{
+      padding:14px 16px;
+      border-bottom:1px solid rgba(255,255,255,0.12);
+    }
+
+    .badge{
+      display:inline-block;
+      margin-top:8px;
+      padding:6px 10px;
+      border-radius:999px;
+      font-size:12px;
+      background:rgba(125,211,255,0.13);
+      border:1px solid rgba(125,211,255,0.25);
+    }
+
+    /* ✅ CANVAS FULL HEIGHT (AUTO) */
+    canvas{
+      width:100%;
+      height:calc(100% - 110px); /* stageInfo takes space */
+      display:block;
+      background:
+        radial-gradient(900px 520px at 25% 15%, rgba(255,170,120,.10), transparent 60%),
+        radial-gradient(800px 520px at 70% 70%, rgba(125,211,255,.10), transparent 60%),
+        linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,0));
+    }
+
+    /* ✅ RIGHT PANEL SCROLLS IF NEEDED */
+    .panel{
+      padding:14px 16px;
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+      height:100%;
+      overflow:auto;  /* ✅ scroll only inside panel */
+      box-sizing:border-box;
+    }
+
+    .kpi{
+      padding:12px;
+      border-radius:14px;
+      border:1px solid rgba(255,255,255,0.12);
+      background:rgba(0,0,0,0.18);
+    }
+    .kpi small{ color:rgba(255,255,255,0.65); display:block; margin-bottom:6px; }
+    .kpi b{ font-size:18px; display:block; margin-bottom:4px; }
+    .kpi span{ color:rgba(255,255,255,0.75); font-size:13px; line-height:1.35; }
+
+    .bars{
+      display:flex;
+      align-items:flex-end;
+      gap:6px;
+      height:90px;
+      padding:10px;
+      border-radius:14px;
+      border:1px solid rgba(255,255,255,0.12);
+      background:rgba(255,255,255,0.04);
+    }
+    .bar{
+      flex:1;
+      border-radius:8px 8px 6px 6px;
+      background:linear-gradient(180deg, rgba(125,211,255,0.9), rgba(125,211,255,0.2));
+      height:10px;
+      transition:height 0.18s ease;
+    }
+
+    .note{
+      color:rgba(255,255,255,0.60);
+      font-size:12px;
+      line-height:1.5;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h1>Big Bang explained using Statistics (Video-like Visualization)</h1>
+    <p>
+      Move the slider like a timeline. We simulate the universe as “data points”:
+      <b>uniform → spread → clustering → high entropy</b>.
+    </p>
+
+    <div class="controls">
+      <button id="playBtn">▶ Play</button>
+      <button id="reverseBtn">◀ Reverse</button>
+      <button id="resetBtn">↺ Reset</button>
+
+      <div style="display:flex;align-items:center;gap:10px;">
+        <b>Time</b>
+        <input id="timeSlider" type="range" min="0" max="1" step="0.001" value="0">
+        <span id="timePercent">0%</span>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="stageInfo">
+          <h2 id="stageTitle" style="margin:0;">Stage: Singularity</h2>
+          <p id="stageExplain" style="margin:6px 0 0;">
+            All values are almost the same → mean dominates → variance ≈ 0 → entropy low.
+          </p>
+          <div class="badge" id="stageBadge">Mean (μ)</div>
+        </div>
+
+        <canvas id="universeCanvas" width="1200" height="650"></canvas>
+      </div>
+
+      <div class="card panel">
+        <div class="kpi">
+          <small>Central Tendency (Mean)</small>
+          <b id="meanText">Very Strong</b>
+          <span>Early universe looks like one dominant value in a dataset.</span>
+        </div>
+
+        <div class="kpi">
+          <small>Dispersion (Variance / Std Dev)</small>
+          <b id="varText">Very Low</b>
+          <span>As time increases, data points spread away from mean.</span>
+        </div>
+
+        <div class="kpi">
+          <small>Clustering (Structure)</small>
+          <b id="clusterText">None</b>
+          <span>Later, points form clusters like galaxies.</span>
+        </div>
+
+        <div class="kpi">
+          <small>Entropy (Disorder)</small>
+          <b id="entropyText">Low</b>
+          <span>More equally-likely states → higher entropy.</span>
+        </div>
+
+        <div>
+          <b style="display:block;margin:4px 0 8px;">Probability bars (Entropy idea)</b>
+          <div class="bars" id="bars"></div>
+          <div class="note">
+            Early time: one tall bar (one dominant probability).<br>
+            Late time: bars become similar (many probabilities) → higher entropy.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ======== ELEMENTS ========
+    const canvas = document.getElementById("universeCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const playBtn = document.getElementById("playBtn");
+    const reverseBtn = document.getElementById("reverseBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const slider = document.getElementById("timeSlider");
+    const timePercent = document.getElementById("timePercent");
+
+    const stageTitle = document.getElementById("stageTitle");
+    const stageExplain = document.getElementById("stageExplain");
+    const stageBadge = document.getElementById("stageBadge");
+
+    const meanText = document.getElementById("meanText");
+    const varText = document.getElementById("varText");
+    const clusterText = document.getElementById("clusterText");
+    const entropyText = document.getElementById("entropyText");
+
+    // ======== ENTROPY BARS ========
+    const barsWrap = document.getElementById("bars");
+    const BAR_COUNT = 10;
+    const barEls = [];
+    for(let i=0;i<BAR_COUNT;i++){
+      const d = document.createElement("div");
+      d.className = "bar";
+      barsWrap.appendChild(d);
+      barEls.push(d);
+    }
+
+    // ======== POINTS ========
+    const POINTS = 420;
+    const pts = Array.from({length:POINTS}, () => ({
+      a: Math.random(),
+      b: Math.random(),
+      c: Math.random()
+    }));
+
+    // ======== UTILS ========
+    function clamp(v,min,max){ return Math.max(min, Math.min(max,v)); }
+    function lerp(a,b,t){ return a + (b-a)*t; }
+    function smooth(t){ return t*t*(3-2*t); }
+
+    function getStage(t){
+      if(t < 0.25) return 0;
+      if(t < 0.50) return 1;
+      if(t < 0.75) return 2;
+      return 3;
+    }
+
+    function getParams(t){
+      const inflation = smooth(clamp((t-0.20)/0.35, 0, 1));
+      const late      = smooth(clamp((t-0.55)/0.45, 0, 1));
+      const sigma = lerp(0.008, 0.20, inflation) + 0.08*late;
+
+      const cluster = smooth(clamp((t-0.52)/0.25, 0, 1));
+      const flat = smooth(clamp((t-0.55)/0.45, 0, 1));
+      return {sigma, cluster, flat};
+    }
+
+    function makeProbabilities(t){
+      const {flat} = getParams(t);
+      let arr = new Array(BAR_COUNT).fill(0).map((_,i)=>{
+        const peak = (i===2) ? 1 : 0.08;
+        return lerp(peak, 1, flat);
+      });
+      const sum = arr.reduce((a,b)=>a+b,0);
+      return arr.map(v=>v/sum);
+    }
+
+    function updateUI(t){
+      const stage = getStage(t);
+      const {sigma, cluster, flat} = getParams(t);
+
+      const stageData = [
+        { title:"Stage: Singularity",
+          explain:"All values are almost the same → mean dominates → variance ≈ 0 → entropy low.",
+          badge:"Mean (μ)" },
+
+        { title:"Stage: Inflation / Variance Growth",
+          explain:"Values spread away from the mean → variance and standard deviation increase.",
+          badge:"Variance σ² increases" },
+
+        { title:"Stage: Galaxy Formation (Clustering)",
+          explain:"Matter groups into structures → like data points forming clusters.",
+          badge:"Clustering" },
+
+        { title:"Stage: Present Universe (High Entropy)",
+          explain:"Many possible states → probabilities become diverse → entropy is high.",
+          badge:"High Entropy" }
+      ];
+
+      stageTitle.textContent = stageData[stage].title;
+      stageExplain.textContent = stageData[stage].explain;
+      stageBadge.textContent = stageData[stage].badge;
+
+      meanText.textContent    = (t < 0.30) ? "Very Strong" : (t < 0.55 ? "Moderate" : "Weaker");
+      varText.textContent     = (sigma < 0.03) ? "Very Low" : (sigma < 0.16 ? "Rising" : "High");
+      clusterText.textContent = (cluster < 0.15) ? "None" : (cluster < 0.55 ? "Emerging" : "Strong");
+      entropyText.textContent = (flat < 0.15) ? "Low" : (flat < 0.60 ? "Rising" : "High");
+
+      const prob = makeProbabilities(t);
+      prob.forEach((p,i)=>{
+        barEls[i].style.height = (10 + p*78) + "px";
+      });
+    }
+
+    // ✅ Make canvas internal resolution match displayed size (no blur + true fullscreen)
+    function resizeCanvasToDisplaySize(){
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+
+      const newW = Math.round(rect.width * dpr);
+      const newH = Math.round(rect.height * dpr);
+
+      if(canvas.width !== newW || canvas.height !== newH){
+        canvas.width = newW;
+        canvas.height = newH;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+    }
+    window.addEventListener("resize", ()=>{ resizeCanvasToDisplaySize(); update(); });
+
+    function draw(t){
+      resizeCanvasToDisplaySize();
+
+      const w = canvas.getBoundingClientRect().width;
+      const h = canvas.getBoundingClientRect().height;
+      ctx.clearRect(0,0,w,h);
+
+      const meanX = w * 0.55;
+      const meanY = h * 0.55;
+
+      drawStars(w,h,t);
+      drawSingularityGlow(w,h,t);
+      drawPanel(w*0.06, h*0.40, w*0.90, h*0.52);
+      drawMean(meanX, meanY, t);
+      drawPoints(t, meanX, meanY, w, h);
+      drawVarianceCurve(t, w, h);
+    }
+
+    function drawPanel(x,y,w,h){
+      ctx.save();
+      ctx.fillStyle = "rgba(0,0,0,0.18)";
+      ctx.strokeStyle = "rgba(255,255,255,0.12)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(x,y,w,h,20);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawStars(w,h,t){
+      ctx.save();
+      ctx.globalAlpha = 0.6;
+      for(let i=0;i<140;i++){
+        const x = (Math.sin(i*999)+1)/2 * w;
+        const y = (Math.sin(i*333 + 1.7)+1)/2 * h;
+        const tw = 0.5 + 1.2*((Math.sin(t*6 + i*1.3)+1)/2);
+        ctx.fillStyle = `rgba(255,255,255,${0.10 + 0.20*tw})`;
+        ctx.beginPath();
+        ctx.arc(x,y, tw, 0, Math.PI*2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawSingularityGlow(w,h,t){
+      const s = smooth(clamp(t/0.35,0,1));
+      const cx = w*0.18;
+      const cy = h*0.55;
+      const r  = lerp(24, 160, s);
+
+      const g = ctx.createRadialGradient(cx,cy,0,cx,cy,r);
+      g.addColorStop(0,"rgba(255,220,160,0.95)");
+      g.addColorStop(0.35,"rgba(255,150,120,0.25)");
+      g.addColorStop(1,"rgba(255,150,120,0)");
+
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx,cy,r,0,Math.PI*2);
+      ctx.fill();
+    }
+
+    function drawMean(x,y,t){
+      ctx.save();
+      const pulse = 0.5 + 0.5*Math.sin(t*7);
+      ctx.strokeStyle = "rgba(255,210,124,0.85)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(x,y, 10 + 2*pulse, 0, Math.PI*2);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(255,210,124,0.75)";
+      ctx.beginPath();
+      ctx.arc(x,y, 3.5, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawPoints(t, meanX, meanY, w, h){
+      const {sigma, cluster} = getParams(t);
+
+      const c1 = {x:w*0.65, y:h*0.76};
+      const c2 = {x:w*0.82, y:h*0.67};
+
+      const spreadX = lerp(0.01, 0.45, sigma/0.28);
+      const spreadY = lerp(0.01, 0.22, sigma/0.28);
+
+      ctx.save();
+      for(const p of pts){
+        const nx = (p.a - 0.5) * 2;
+        const ny = (p.b - 0.5) * 2;
+
+        let x = meanX + nx * w * 0.38 * spreadX;
+        let y = meanY + ny * h * 0.22 * spreadY;
+
+        if(cluster > 0){
+          const target = p.c < 0.5 ? c1 : c2;
+          const pull = cluster * (p.c < 0.5 ? 0.8 : 0.65);
+          x = lerp(x, target.x + nx*25, pull);
+          y = lerp(y, target.y + ny*18, pull);
+        }
+
+        ctx.globalAlpha = 0.22 + 0.35*smooth(t);
+        ctx.fillStyle = (cluster > 0.35)
+          ? "rgba(200,166,255,0.65)"
+          : "rgba(125,211,255,0.60)";
+
+        ctx.beginPath();
+        ctx.arc(x,y, 1.6, 0, Math.PI*2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      if(cluster > 0.25){
+        ctx.save();
+        ctx.globalAlpha = 0.25 + 0.25*cluster;
+        ctx.strokeStyle = "rgba(200,166,255,0.60)";
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(c1.x,c1.y,68,0,Math.PI*2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(c2.x,c2.y,58,0,Math.PI*2); ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function drawVarianceCurve(t, w, h){
+      const {sigma} = getParams(t);
+
+      const x0 = w*0.58, y0 = h*0.12, ww = w*0.35, hh = h*0.22;
+
+      ctx.save();
+      ctx.fillStyle="rgba(0,0,0,0.18)";
+      ctx.strokeStyle="rgba(255,255,255,0.12)";
+      ctx.lineWidth=2;
+      ctx.beginPath();
+      ctx.roundRect(x0,y0,ww,hh,18);
+      ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle="rgba(255,255,255,0.75)";
+      ctx.font="bold 16px Arial";
+      ctx.fillText("Variance (spread) increases", x0+16, y0+28);
+
+      const left = x0+18, right = x0+ww-18;
+      const bottom = y0+hh-18, top = y0+50;
+
+      ctx.strokeStyle="rgba(125,211,255,0.85)";
+      ctx.lineWidth=3;
+      ctx.beginPath();
+
+      const s = Math.max(0.02, sigma);
+      const samples=90;
+      for(let i=0;i<samples;i++){
+        const u=i/(samples-1);
+        const x=lerp(left,right,u);
+        const gx = (u-0.5)/s;
+        const yVal = Math.exp(-0.5*gx*gx);
+        const y=lerp(bottom, top, yVal);
+        if(i===0) ctx.moveTo(x,y);
+        else ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle="rgba(255,210,124,0.7)";
+      ctx.setLineDash([8,8]);
+      ctx.beginPath();
+      ctx.moveTo((left+right)/2, bottom);
+      ctx.lineTo((left+right)/2, top);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.restore();
+    }
+
+    // ======== ANIMATION CONTROLS ========
+    let t = 0;
+    let playing = false;
+    let direction = 1;
+    let lastTime = performance.now();
+
+    function setPlay(on){
+      playing = on;
+      playBtn.textContent = on ? "⏸ Pause" : "▶ Play";
+    }
+
+    playBtn.addEventListener("click", ()=>{
+      if(playing && direction === 1){
+        setPlay(false);
+      } else {
+        direction = 1;
+        setPlay(true);
+      }
+    });
+
+    reverseBtn.addEventListener("click", ()=>{
+      direction = -1;
+      setPlay(true);
+    });
+
+    resetBtn.addEventListener("click", ()=>{
+      setPlay(false);
+      t = 0;
+      slider.value = t;
+      update();
+    });
+
+    slider.addEventListener("input", ()=>{
+      setPlay(false);
+      t = parseFloat(slider.value);
+      update();
+    });
+
+    function update(){
+      timePercent.textContent = Math.round(t*100) + "%";
+      updateUI(t);
+      draw(t);
+    }
+
+    function loop(now){
+      const dt = (now - lastTime) / 1000;
+      lastTime = now;
+
+      if(playing){
+        t += direction * dt * 0.03;
+
+        if(t >= 1){ t = 1; setPlay(false); }
+        if(t <= 0){ t = 0; setPlay(false); }
+
+        slider.value = t;
+        update();
+      } else {
+        draw(t);
+      }
+
+      requestAnimationFrame(loop);
+    }
+
+    update();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
